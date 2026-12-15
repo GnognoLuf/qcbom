@@ -1,0 +1,33 @@
+# Compiled binaries and build artifacts
+/qcbom
+/qcbom.exe
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool
+*.out
+coverage.txt
+coverage.html
+
+# Go workspace file
+go.work
+go.work.sum
+
+# Temporary test CBOM artifacts generated outside testdata
+/tmp-cbom/
+
+# Editor / OS / Python cache directories
+__pycache__/
+*.py[cod]
+.DS_Store
+.idea/
+.vscode/
+*.swp

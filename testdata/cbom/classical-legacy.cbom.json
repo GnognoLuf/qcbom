@@ -1,0 +1,108 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:9a1b2c3d-4e5f-4a6b-8c7d-112233445566",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-15T12:30:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "qcbom",
+          "version": "0.1.0"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "app:classical-auth-service",
+      "type": "application",
+      "name": "classical-auth-service",
+      "version": "2.4.1",
+      "description": "Classical authentication service pending PQC migration"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "crypto:rsassa-pss-2048",
+      "type": "application",
+      "name": "RSASSA-PSS-2048",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "2048",
+          "algorithmFamily": "RSASSA-PSS",
+          "executionEnvironment": "software-plain-ram",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 112
+        },
+        "oid": "1.2.840.113549.1.1.10"
+      }
+    },
+    {
+      "bom-ref": "crypto:ed25519",
+      "type": "application",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "algorithmFamily": "EdDSA",
+          "ellipticCurve": "other/Ed25519",
+          "executionEnvironment": "software-plain-ram",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128
+        },
+        "oid": "1.3.101.112"
+      }
+    },
+    {
+      "bom-ref": "crypto:aes-128-gcm",
+      "type": "application",
+      "name": "AES-128-GCM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "parameterSetIdentifier": "128",
+          "algorithmFamily": "AES",
+          "executionEnvironment": "software-plain-ram",
+          "mode": "gcm",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 128
+        },
+        "oid": "2.16.840.1.101.3.4.1.6"
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "app:classical-auth-service",
+      "dependsOn": [
+        "crypto:rsassa-pss-2048",
+        "crypto:ed25519",
+        "crypto:aes-128-gcm"
+      ]
+    },
+    {
+      "ref": "crypto:rsassa-pss-2048"
+    },
+    {
+      "ref": "crypto:ed25519"
+    },
+    {
+      "ref": "crypto:aes-128-gcm"
+    }
+  ]
+}
