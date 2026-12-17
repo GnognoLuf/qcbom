@@ -51,7 +51,7 @@ jobs:
           go version -m "${{ runner.temp }}/qcbom" | grep -q "CGO_ENABLED=0"
           "${{ runner.temp }}/qcbom" registry
           "${{ runner.temp }}/qcbom" validate testdata/cbom/*.json "$QCBOM_TEST_OUTPUT_DIR"/*.json
-          "${{ runner.temp }}/qcbom" check --cbom testdata/cbom/pqc-gateway.cbom.json --pack hndl-baseline-2027 --format sarif -o "${{ runner.temp }}/pqc-gateway.sarif"
+          "${{ runner.temp }}/qcbom" check --cbom "$QCBOM_TEST_OUTPUT_DIR/live-probe-hybrid.cbom.json" --pack hndl-baseline-2027 --format sarif -o "${{ runner.temp }}/live-probe.sarif"
 
           python3 -m pip install --quiet --upgrade "jsonschema>=4.23,<5"
           python3 scripts/validate_cboms_draft7.py testdata/cbom "$QCBOM_TEST_OUTPUT_DIR"
