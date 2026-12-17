@@ -1,0 +1,129 @@
+name: hndl-baseline-2027
+version: "1.0.0"
+description: >-
+  Harvest-Now-Decrypt-Later (HNDL) 2027 baseline policy gate. Fails when TLS 1.3
+  or SSH endpoints lack hybrid post-quantum key exchange (nistQuantumSecurityLevel == 0),
+  expose standalone legacy TLS <= 1.2 without TLS 1.3, or use broken hash/cipher families.
+rules:
+  - id: HNDL-TLS-001
+    name: Tls13MissingHybridPqcKeyExchange
+    severity: error
+    securitySeverity: "8.8"
+    target: protocol
+    shortDescription: TLS 1.3 endpoint lacks hybrid post-quantum key exchange (nistQuantumSecurityLevel == 0).
+    description: >-
+      TLS 1.3 endpoints must negotiate or prioritize a hybrid post-quantum key
+      exchange mechanism (such as X25519MLKEM768 with NIST quantum security level >= 1)
+      to protect session traffic against Harvest-Now-Decrypt-Later (HNDL) interception.
+    remediation: >-
+      Upgrade the TLS stack to OpenSSL 3.5+ / BoringSSL / Go 1.24+ and enable
+      X25519MLKEM768 in the server's preferred TLS 1.3 groups (remove classical-only
+      ssl_ecdh_curve overrides such as prime256v1).
+    tags:
+      - security
+      - cryptography
+      - pqc
+      - hndl
+      - tls
+    protocol:
+      types:
+        - tls
+      versions:
+        - "1.3"
+      minKexQuantumSecurityLevel: 1
+      requireHybridPreferred: true
+
+  - id: HNDL-TLS-002
+    name: TlsStandaloneLegacyProtocolExposure
+    severity: error
+    securitySeverity: "8.2"
+    target: protocol
+    shortDescription: Endpoint exposes legacy TLS <= 1.2 without TLS 1.3 support.
+    description: >-
+      Endpoints supporting only TLS 1.0, 1.1, or 1.2 cannot negotiate TLS 1.3
+      hybrid post-quantum key exchange and remain vulnerable to HNDL collection.
+    remediation: >-
+      Enable TLS 1.3 with X25519MLKEM768 and disable legacy TLS 1.0/1.1/1.2 protocols.
+    tags:
+      - security
+      - cryptography
+      - tls
+    protocol:
+      types:
+        - tls
+      versions:
+        - "1.0"
+        - "1.1"
+        - "1.2"
+      forbidStandaloneLegacyTLS: true
+
+  - id: HNDL-SSH-001
+    name: SshMissingHybridPqcKeyExchange
+    severity: error
+    securitySeverity: "8.8"
+    target: protocol
+    shortDescription: SSH endpoint lacks hybrid post-quantum key exchange (nistQuantumSecurityLevel == 0).
+    description: >-
+      SSH-2.0 servers must advertise and prioritize a hybrid post-quantum key exchange
+      algorithm (such as mlkem768x25519-sha256, mlkem1024-sha384, or sntrup761x25519-sha512)
+      ahead of classical ECDH/DH algorithms.
+    remediation: >-
+      Upgrade to OpenSSH 9.9+ / 10.x and prioritize mlkem768x25519-sha256 at the front
+      of KexAlgorithms in sshd_config.
+    tags:
+      - security
+      - cryptography
+      - pqc
+      - hndl
+      - ssh
+    protocol:
+      types:
+        - ssh
+      minKexQuantumSecurityLevel: 1
+      requireHybridPreferred: true
+
+  - id: HNDL-ALG-001
+    name: StandaloneKeyExchangeQuantumVulnerable
+    severity: error
+    securitySeverity: "8.0"
+    target: algorithm
+    shortDescription: Key-exchange / KEM algorithm in protocol-less CBOM has nistQuantumSecurityLevel == 0.
+    description: >-
+      Cryptographic inventories from source or binary scanners (such as cdxgen or cbomkit)
+      contain classical-only key agreement mechanisms without hybrid post-quantum KEMs.
+    remediation: >-
+      Migrate classical ECDH / FFDH key agreement to ML-KEM-768 or X25519MLKEM768.
+    tags:
+      - security
+      - cryptography
+      - pqc
+      - hndl
+    algorithm:
+      onlyWhenNoProtocolsPresent: true
+      primitives:
+        - key-agree
+        - kem
+        - combiner
+      minQuantumSecurityLevel: 1
+
+  - id: HNDL-ALG-002
+    name: BrokenCryptographicAlgorithmFamily
+    severity: error
+    securitySeverity: "9.0"
+    target: algorithm
+    shortDescription: Disallowed broken cryptographic algorithm family detected.
+    description: >-
+      Legacy broken algorithms (MD5, SHA-1, RC4, DES, 3DES) provide inadequate
+      classical and quantum security margins.
+    remediation: >-
+      Replace MD5/SHA-1 with SHA-256/SHA-3 and DES/3DES/RC4 with AES-256-GCM or ChaCha20-Poly1305.
+    tags:
+      - security
+      - cryptography
+    algorithm:
+      forbidFamilies:
+        - MD5
+        - SHA-1
+        - RC4
+        - DES
+        - 3DES

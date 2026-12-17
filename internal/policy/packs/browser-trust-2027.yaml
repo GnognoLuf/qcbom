@@ -1,0 +1,76 @@
+name: browser-trust-2027
+version: "1.0.0"
+description: >-
+  Browser & Public PKI 2027 readiness ruleset. Flags ECDSA P-256 CA/leaf certificate
+  chains ahead of March 2027 browser trust transitions and long-lived quantum-vulnerable
+  X.509 certificates.
+rules:
+  - id: BTRUST-CERT-001
+    name: EcdsaP256CertificateChainTransition2027
+    severity: error
+    securitySeverity: "7.5"
+    target: certificate
+    shortDescription: ECDSA P-256 certificate detected in CA/leaf chain ahead of March 2027 trust transition.
+    description: >-
+      Certificate chains relying on ECDSA nist/P-256 keys or signatures require planned
+      migration toward P-384+ / CNSA 2.0 and post-quantum signature hierarchies (ML-DSA)
+      ahead of 2027 browser and enterprise PKI trust transitions.
+    remediation: >-
+      Re-issue leaf and intermediate certificates using ECDSA P-384+ or dual/hybrid
+      ML-DSA certificate hierarchies with automated short-lived renewal.
+    tags:
+      - security
+      - cryptography
+      - pki
+      - certificates
+      - browser-trust-2027
+    certificate:
+      forbidEllipticCurves:
+        - nist/P-256
+
+  - id: BTRUST-CERT-002
+    name: LongLivedQuantumVulnerableCertificate
+    severity: error
+    securitySeverity: "7.8"
+    target: certificate
+    shortDescription: Long-lived quantum-vulnerable X.509 certificate exceeds 200-day maximum lifetime or March 2027 cutoff.
+    description: >-
+      Quantum-vulnerable X.509 certificates (RSA, ECDSA, EdDSA with nistQuantumSecurityLevel == 0)
+      with lifetimes exceeding 200 days or expiring past March 15, 2027 violate upcoming
+      CA/Browser Forum SC-081 short-lived certificate agility requirements.
+    remediation: >-
+      Automate ACME certificate renewal with validity <= 200 days (targeting 47–100 days)
+      and prepare PQC-ready certificate issuance before March 2027.
+    tags:
+      - security
+      - cryptography
+      - pki
+      - certificates
+      - pqc
+      - browser-trust-2027
+    certificate:
+      whenQuantumVulnerable: true
+      maxValidityDays: 200
+      notAfterCutoff: "2027-03-15T00:00:00Z"
+
+  - id: BTRUST-ALG-001
+    name: WeakPublicKeyClassicalSecurityMargin
+    severity: error
+    securitySeverity: "8.5"
+    target: algorithm
+    shortDescription: Signature or public-key algorithm falls below 128-bit classical security margin.
+    description: >-
+      Asymmetric signature algorithms with < 128-bit classical security (such as RSA-2048
+      at 112-bit security or RSA-1024) are unsuitable for 2027+ PKI trust anchors.
+    remediation: >-
+      Upgrade RSA-2048 keys to >= 3072-bit RSA, ECDSA P-384, or ML-DSA-65/87.
+    tags:
+      - security
+      - cryptography
+      - pki
+    algorithm:
+      primitives:
+        - signature
+        - pke
+      minClassicalSecurityLevel: 128
+      minRSAKeyBits: 3072

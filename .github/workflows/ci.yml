@@ -51,6 +51,7 @@ jobs:
           go version -m "${{ runner.temp }}/qcbom" | grep -q "CGO_ENABLED=0"
           "${{ runner.temp }}/qcbom" registry
           "${{ runner.temp }}/qcbom" validate testdata/cbom/*.json "$QCBOM_TEST_OUTPUT_DIR"/*.json
+          "${{ runner.temp }}/qcbom" check --cbom testdata/cbom/pqc-gateway.cbom.json --pack hndl-baseline-2027 --format sarif -o "${{ runner.temp }}/pqc-gateway.sarif"
 
           python3 -m pip install --quiet --upgrade "jsonschema>=4.23,<5"
           python3 scripts/validate_cboms_draft7.py testdata/cbom "$QCBOM_TEST_OUTPUT_DIR"
@@ -119,3 +120,30 @@ jobs:
           path: dist/qcbom-${{ matrix.goos }}-${{ matrix.goarch }}*
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    name: Publish Release Binaries & Checksums
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: build-binaries
+    permissions:
+      contents: write
+    steps:
+      - name: Download all compiled binary artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-dist
+          merge-multiple: true
+
+      - name: Normalize SHA-256 files and create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-assets
+          find release-dist -type f -name 'qcbom-*' ! -name '*.sha256' -exec cp {} release-assets/ \;
+          cd release-assets
+          for f in qcbom-*; do
+            sha256sum "$f" | tee "${f}.sha256" >> SHA256SUMS.txt
+          done
+          ls -la
+          gh release create "${GITHUB_REF_NAME}" --generate-notes --title "${GITHUB_REF_NAME}" qcbom-* SHA256SUMS.txt

@@ -1,0 +1,213 @@
+# Copyright 2026 GnognoLuf
+# SPDX-License-Identifier: Apache-2.0
+
+name: "qcbom Cryptographic & PQC Policy Gate"
+description: "Download checksum-verified qcbom, probe TLS/SSH or ingest CycloneDX 1.6/1.7 CBOMs, and emit SARIF 2.1.0 alerts."
+author: "GnognoLuf"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  version:
+    description: "qcbom release tag to download (e.g. 'v0.2.0' or 'latest')."
+    required: false
+    default: "latest"
+  repository:
+    description: "GitHub repository hosting qcbom release binaries."
+    required: false
+    default: "GnognoLuf/qcbom"
+  cbom:
+    description: "Path to an existing CycloneDX 1.6/1.7 CBOM JSON file to evaluate (or destination when probing)."
+    required: false
+    default: ""
+  tls:
+    description: "Optional comma-separated TLS host:port endpoint(s) to probe before running policy checks."
+    required: false
+    default: ""
+  ssh:
+    description: "Optional comma-separated SSH host:port endpoint(s) to probe before running policy checks."
+    required: false
+    default: ""
+  pack:
+    description: "Built-in policy pack(s) to evaluate (hndl-baseline-2027, browser-trust-2027)."
+    required: false
+    default: "hndl-baseline-2027"
+  policy:
+    description: "Optional custom YAML policy file path."
+    required: false
+    default: ""
+  format:
+    description: "Output report format (sarif, json, or text)."
+    required: false
+    default: "sarif"
+  sarif-file:
+    description: "Destination file path for SARIF/report output."
+    required: false
+    default: "qcbom.sarif"
+  upload-sarif:
+    description: "Automatically upload SARIF output via github/codeql-action/upload-sarif@v3 ('true' or 'false')."
+    required: false
+    default: "false"
+  sarif-category:
+    description: "Optional category for github/codeql-action/upload-sarif@v3."
+    required: false
+    default: "qcbom"
+  fail-on-violation:
+    description: "Fail the step with exit code 1 when policy error violations are found ('true' or 'false')."
+    required: false
+    default: "true"
+
+outputs:
+  binary-path:
+    description: "Absolute path to the checksum-verified qcbom executable."
+    value: ${{ steps.install.outputs.binary-path }}
+  cbom-file:
+    description: "Path to the evaluated CycloneDX CBOM JSON file."
+    value: ${{ steps.evaluate.outputs.cbom-file }}
+  sarif-file:
+    description: "Path to the generated SARIF 2.1.0 report file."
+    value: ${{ steps.evaluate.outputs.report-file }}
+  exit-code:
+    description: "qcbom check exit code (0=pass, 1=policy violation, 2=error)."
+    value: ${{ steps.evaluate.outputs.exit-code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Download and checksum-verify qcbom binary
+      id: install
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_REPO: ${{ inputs.repository }}
+      run: |
+        set -euo pipefail
+
+        case "${RUNNER_OS}" in
+          Linux)   GOOS="linux";   EXT="" ;;
+          macOS)   GOOS="darwin";  EXT="" ;;
+          Windows) GOOS="windows"; EXT=".exe" ;;
+          *) echo "Unsupported RUNNER_OS: ${RUNNER_OS}" >&2; exit 2 ;;
+        esac
+
+        case "${RUNNER_ARCH}" in
+          X64)   GOARCH="amd64" ;;
+          ARM64) GOARCH="arm64" ;;
+          *) echo "Unsupported RUNNER_ARCH: ${RUNNER_ARCH}" >&2; exit 2 ;;
+        esac
+
+        ASSET="qcbom-${GOOS}-${GOARCH}${EXT}"
+        if [[ "${INPUT_VERSION}" == "latest" ]]; then
+          BASE_URL="https://github.com/${INPUT_REPO}/releases/latest/download"
+        else
+          BASE_URL="https://github.com/${INPUT_REPO}/releases/download/${INPUT_VERSION}"
+        fi
+
+        INSTALL_DIR="${RUNNER_TEMP}/qcbom-bin"
+        mkdir -p "${INSTALL_DIR}"
+        BIN_DEST="${INSTALL_DIR}/qcbom${EXT}"
+        SUM_DEST="${INSTALL_DIR}/${ASSET}.sha256"
+
+        echo "Downloading ${BASE_URL}/${ASSET} ..."
+        curl -fsSL --retry 3 "${BASE_URL}/${ASSET}" -o "${BIN_DEST}"
+        curl -fsSL --retry 3 "${BASE_URL}/${ASSET}.sha256" -o "${SUM_DEST}"
+
+        EXPECTED_SHA="$(awk '{print tolower($1)}' "${SUM_DEST}" | head -n1)"
+        if [[ ! "${EXPECTED_SHA}" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "Invalid SHA-256 digest in ${SUM_DEST}: ${EXPECTED_SHA}" >&2
+          exit 2
+        fi
+
+        if command -v sha256sum >/dev/null 2>&1; then
+          ACTUAL_SHA="$(sha256sum "${BIN_DEST}" | awk '{print tolower($1)}')"
+        else
+          ACTUAL_SHA="$(shasum -a 256 "${BIN_DEST}" | awk '{print tolower($1)}')"
+        fi
+
+        if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
+          echo "SHA-256 checksum mismatch for ${ASSET}!" >&2
+          echo "  Expected: ${EXPECTED_SHA}" >&2
+          echo "  Actual:   ${ACTUAL_SHA}" >&2
+          exit 2
+        fi
+
+        chmod +x "${BIN_DEST}"
+        echo "Verified SHA-256 (${ACTUAL_SHA}) for ${ASSET}"
+        echo "${INSTALL_DIR}" >> "${GITHUB_PATH}"
+        echo "binary-path=${BIN_DEST}" >> "${GITHUB_OUTPUT}"
+
+    - name: Run optional live probe and qcbom policy check
+      id: evaluate
+      shell: bash
+      env:
+        QCBOM_BIN: ${{ steps.install.outputs.binary-path }}
+        INPUT_CBOM: ${{ inputs.cbom }}
+        INPUT_TLS: ${{ inputs.tls }}
+        INPUT_SSH: ${{ inputs.ssh }}
+        INPUT_PACK: ${{ inputs.pack }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_REPORT: ${{ inputs.sarif-file }}
+      run: |
+        set -euo pipefail
+
+        CBOM_FILE="${INPUT_CBOM}"
+        if [[ -n "${INPUT_TLS}" || -n "${INPUT_SSH}" ]]; then
+          if [[ -z "${CBOM_FILE}" ]]; then
+            CBOM_FILE="qcbom-probed.cbom.json"
+          fi
+          PROBE_ARGS=(probe -o "${CBOM_FILE}")
+          if [[ -n "${INPUT_TLS}" ]]; then
+            PROBE_ARGS+=(--tls "${INPUT_TLS}")
+          fi
+          if [[ -n "${INPUT_SSH}" ]]; then
+            PROBE_ARGS+=(--ssh "${INPUT_SSH}")
+          fi
+          "${QCBOM_BIN}" "${PROBE_ARGS[@]}"
+        fi
+
+        if [[ -z "${CBOM_FILE}" ]]; then
+          echo "qcbom installed on PATH (no cbom/tls/ssh inputs provided; skipping automatic check)."
+          echo "cbom-file=" >> "${GITHUB_OUTPUT}"
+          echo "report-file=" >> "${GITHUB_OUTPUT}"
+          echo "exit-code=0" >> "${GITHUB_OUTPUT}"
+          exit 0
+        fi
+
+        CHECK_ARGS=(check --cbom "${CBOM_FILE}" --format "${INPUT_FORMAT}" -o "${INPUT_REPORT}")
+        if [[ -n "${INPUT_PACK}" ]]; then
+          CHECK_ARGS+=(--pack "${INPUT_PACK}")
+        fi
+        if [[ -n "${INPUT_POLICY}" ]]; then
+          CHECK_ARGS+=(--policy "${INPUT_POLICY}")
+        fi
+
+        set +e
+        "${QCBOM_BIN}" "${CHECK_ARGS[@]}"
+        RC=$?
+        set -e
+
+        echo "cbom-file=${CBOM_FILE}" >> "${GITHUB_OUTPUT}"
+        echo "report-file=${INPUT_REPORT}" >> "${GITHUB_OUTPUT}"
+        echo "exit-code=${RC}" >> "${GITHUB_OUTPUT}"
+
+        if [[ "${RC}" -ge 2 ]]; then
+          echo "qcbom check encountered a runtime, network, or schema error (exit ${RC})." >&2
+          exit "${RC}"
+        fi
+
+    - name: Upload SARIF results to GitHub Code Scanning
+      if: inputs.upload-sarif == 'true' && inputs.format == 'sarif' && steps.evaluate.outputs.report-file != ''
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.evaluate.outputs.report-file }}
+        category: ${{ inputs.sarif-category }}
+
+    - name: Enforce policy gate exit status
+      if: inputs.fail-on-violation == 'true' && steps.evaluate.outputs.exit-code == '1'
+      shell: bash
+      run: |
+        echo "qcbom policy gate failed with exit code 1 (policy violations detected)." >&2
+        exit 1

@@ -37,6 +37,7 @@ Exit Codes:
 
 	rootCmd.AddCommand(
 		newProbeCmd(),
+		newCheckCmd(),
 		newGenerateCmd(),
 		newValidateCmd(),
 		newRegistryCmd(),
