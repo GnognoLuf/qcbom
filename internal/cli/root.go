@@ -15,20 +15,28 @@ import (
 )
 
 // Version is the semantic version reported by qcbom, overridable via -ldflags.
-var Version = "0.1.0"
+var Version = "0.2.0"
 
 // NewRootCmd creates the top-level qcbom Cobra command.
 func NewRootCmd() *cobra.Command {
 	rootCmd := &cobra.Command{
-		Use:           "qcbom",
-		Short:         "Generate and validate CycloneDX 1.7 Cryptography Bills of Materials (CBOM)",
-		Long:          "qcbom generates and validates CycloneDX 1.7.2 Cryptography Bills of Materials (CBOM) with embedded Draft 7 JSON Schema and cryptography registry support.",
+		Use:   "qcbom",
+		Short: "Probe and validate CycloneDX 1.7 Cryptography Bills of Materials (CBOM)",
+		Long: `qcbom discovers cryptographic assets via live TLS 1.3/1.2 and SSH network probes
+and generates/validates CycloneDX 1.7.2 Cryptography Bills of Materials (CBOM)
+against embedded Draft 7 JSON Schema and cryptography registry definitions.
+
+Exit Codes:
+  0  Pass (command succeeded and all checks passed)
+  1  Policy violation (cryptographic or PQC policy check failed)
+  2  Runtime, network, CLI usage, or Draft 7 JSON Schema validation error`,
 		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 
 	rootCmd.AddCommand(
+		newProbeCmd(),
 		newGenerateCmd(),
 		newValidateCmd(),
 		newRegistryCmd(),
@@ -55,13 +63,13 @@ func newGenerateCmd() *cobra.Command {
 			if inputPath != "" {
 				f, openErr := os.Open(inputPath)
 				if openErr != nil {
-					return fmt.Errorf("open manifest %q: %w", inputPath, openErr)
+					return NewRuntimeError("open manifest %q: %w", inputPath, openErr)
 				}
 				defer f.Close()
 
 				m, err = cbom.ParseManifest(f)
 				if err != nil {
-					return err
+					return NewRuntimeError("%w", err)
 				}
 			} else {
 				m = cbom.DefaultManifest()
@@ -69,25 +77,27 @@ func newGenerateCmd() *cobra.Command {
 
 			bom, err := cbom.BuildBOM(m, Version)
 			if err != nil {
-				return err
+				return NewRuntimeError("%w", err)
 			}
 
 			payload, err := cbom.EncodeJSON(bom)
 			if err != nil {
-				return err
+				return NewRuntimeError("%w", err)
 			}
 
 			if err := schemas.ValidateCBOM(payload); err != nil {
-				return err
+				return NewSchemaError(err)
 			}
 
 			if outputPath == "" || outputPath == "-" {
-				_, err = cmd.OutOrStdout().Write(payload)
-				return err
+				if _, err := cmd.OutOrStdout().Write(payload); err != nil {
+					return NewRuntimeError("write stdout: %w", err)
+				}
+				return nil
 			}
 
 			if err := os.WriteFile(outputPath, payload, 0o644); err != nil {
-				return fmt.Errorf("write CBOM %q: %w", outputPath, err)
+				return NewRuntimeError("write CBOM %q: %w", outputPath, err)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Wrote validated CycloneDX 1.7 CBOM to %s\n", outputPath)
 			return nil
@@ -109,10 +119,10 @@ func newValidateCmd() *cobra.Command {
 			for _, path := range args {
 				data, err := os.ReadFile(path)
 				if err != nil {
-					return fmt.Errorf("read %q: %w", path, err)
+					return NewRuntimeError("read %q: %w", path, err)
 				}
 				if err := schemas.ValidateCBOM(data); err != nil {
-					return fmt.Errorf("%s: %w", path, err)
+					return NewSchemaError(fmt.Errorf("%s: %w", path, err))
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "OK: %s (valid CycloneDX 1.7.2 Draft 7 CBOM)\n", path)
 			}
@@ -129,7 +139,7 @@ func newRegistryCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			reg, err := schemas.LoadCryptographyRegistry()
 			if err != nil {
-				return err
+				return NewSchemaError(err)
 			}
 			curveCount := 0
 			for _, fam := range reg.EllipticCurves {

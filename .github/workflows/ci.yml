@@ -42,11 +42,13 @@ jobs:
           go test -v -race ./...
           ls -la "$QCBOM_TEST_OUTPUT_DIR"
 
-      - name: Validate every test CBOM output against Draft 7 JSON Schema (Go + Python Draft7Validator)
+      - name: Build CLI (CGO_ENABLED=0) and validate every test CBOM output against Draft 7 JSON Schema
         env:
+          CGO_ENABLED: "0"
           QCBOM_TEST_OUTPUT_DIR: ${{ runner.temp }}/cbom-outputs
         run: |
-          go build -trimpath -o "${{ runner.temp }}/qcbom" ./cmd/qcbom
+          CGO_ENABLED=0 go build -trimpath -o "${{ runner.temp }}/qcbom" ./cmd/qcbom
+          go version -m "${{ runner.temp }}/qcbom" | grep -q "CGO_ENABLED=0"
           "${{ runner.temp }}/qcbom" registry
           "${{ runner.temp }}/qcbom" validate testdata/cbom/*.json "$QCBOM_TEST_OUTPUT_DIR"/*.json
 
@@ -57,6 +59,8 @@ jobs:
     name: Cross-Compile Binaries (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest
     needs: test-and-validate
+    env:
+      CGO_ENABLED: "0"
     strategy:
       fail-fast: false
       matrix:
@@ -89,7 +93,7 @@ jobs:
           go-version: "^1.25.0"
           check-latest: true
 
-      - name: Build ${{ matrix.goos }}/${{ matrix.goarch }} binary
+      - name: Build ${{ matrix.goos }}/${{ matrix.goarch }} binary (CGO_ENABLED=0)
         env:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.goos }}
@@ -97,7 +101,8 @@ jobs:
         run: |
           mkdir -p dist
           OUT="dist/qcbom-${GOOS}-${GOARCH}${{ matrix.ext }}"
-          go build -trimpath -ldflags="-s -w" -o "$OUT" ./cmd/qcbom
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$OUT" ./cmd/qcbom
+          go version -m "$OUT" | grep -q "CGO_ENABLED=0"
           sha256sum "$OUT" | tee "${OUT}.sha256"
 
       - name: Smoke-test Linux amd64 binary CBOM output against Draft 7 schema

@@ -12,7 +12,7 @@ Licensed under the [Apache License, Version 2.0](LICENSE).
 
 - [`github.com/CycloneDX/cyclonedx-go`](https://github.com/CycloneDX/cyclonedx-go) — CycloneDX 1.7 BOM data model and JSON/XML encoder
 - [`github.com/spf13/cobra`](https://github.com/spf13/cobra) — CLI command framework
-- [`gopkg.in/yaml.v3`](https://pkg.go.dev/gopkg.in/yaml.v3) — Declarative YAML cryptographic manifest parser
+- [`go.yaml.in/yaml/v3`](https://pkg.go.dev/go.yaml.in/yaml/v3) — Declarative YAML cryptographic manifest parser
 - [`github.com/santhosh-tekuri/jsonschema/v6`](https://github.com/santhosh-tekuri/jsonschema) — Offline JSON Schema Draft 7 compiler & validator
 
 ## Embedded CycloneDX 1.7.2 Fixtures (`schemas/`)
@@ -26,21 +26,31 @@ All schema and registry fixtures are embedded via Go `embed.FS` in [`schemas/emb
 ## Quick Start
 
 ```bash
-# Build the CLI
-go build -o qcbom ./cmd/qcbom
+# Build a static CLI binary without CGo
+CGO_ENABLED=0 go build -trimpath -o qcbom ./cmd/qcbom
 
-# Generate a validated hybrid post-quantum CycloneDX 1.7 CBOM
-./qcbom generate -o sample.cbom.json
+# Probe live TLS 1.3/1.2 and SSH endpoints and emit a CycloneDX 1.7 CBOM
+./qcbom probe --tls localhost:8443 --ssh localhost:2222 -o out.cbom.json
+
+# Validate CBOM JSON output against CycloneDX 1.7.2 Draft 7 JSON Schema
+./qcbom validate out.cbom.json
 
 # Generate a CBOM from a YAML cryptographic inventory manifest
 ./qcbom generate -i testdata/manifests/pqc-gateway.yaml -o pqc-gateway.cbom.json
 
-# Validate one or more CBOM JSON files against CycloneDX 1.7.2 Draft 7 JSON Schema
-./qcbom validate sample.cbom.json pqc-gateway.cbom.json
-
 # Inspect embedded CycloneDX cryptography registry statistics
 ./qcbom registry
 ```
+
+## CLI Exit-Code Contract
+
+`cmd/qcbom` enforces a global three-state CLI exit-code contract:
+
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | **Pass** — Command succeeded and all checks passed |
+| `1` | **Policy violation** — Cryptographic or PQC policy check failed |
+| `2` | **Error** — Runtime, network, CLI usage, or Draft 7 JSON Schema validation error |
 
 ## Testing & CI
 

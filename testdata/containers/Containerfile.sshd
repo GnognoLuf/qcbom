@@ -1,0 +1,12 @@
+ARG BASE_IMAGE=docker.io/library/ubuntu:26.04
+FROM ${BASE_IMAGE}
+
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server && \
+    rm -rf /var/lib/apt/lists/* && \
+    mkdir -p /run/sshd && \
+    ssh-keygen -A && \
+    ssh -V
+
+EXPOSE 2222
+CMD ["/usr/sbin/sshd", "-D", "-e", "-p", "2222"]
